@@ -1,0 +1,7 @@
+*.py text eol=lf
+*.service text eol=lf
+*.html text eol=lf
+*.yaml text eol=lf
+*.png binary
+*.cpp text eol=lf
+Makefile text eol=lf
