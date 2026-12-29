@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">应门伴侣</string>
+    <color name="navy">#041325</color>
+    <style name="Theme.Yingmen" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/navy</item>
+        <item name="android:colorAccent">#37EBD7</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

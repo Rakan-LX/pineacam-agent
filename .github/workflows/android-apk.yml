@@ -1,0 +1,63 @@
+name: Android APK
+
+on:
+  push:
+    branches: [app, develop, main]
+    paths:
+      - 'android/**'
+      - '!android/**/*.md'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Build and verify APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - name: Assemble debug APK
+        run: gradle --no-daemon :app:assembleDebug -PbuildNumber="$GITHUB_RUN_NUMBER" --stacktrace
+      - name: Check signature and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          mkdir -p dist
+          apk="Yingmen-0.2.${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/$apk"
+          cd dist
+          "$build_tools/apksigner" verify --verbose "$apk"
+          "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/yingmen-badging.txt"
+          grep "^package: name='cn.yingmen.companion'" "$RUNNER_TEMP/yingmen-badging.txt"
+          grep "^launchable-activity: name='cn.yingmen.companion.MainActivity'" "$RUNNER_TEMP/yingmen-badging.txt"
+          sha256sum "$apk" | tee SHA256SUMS
+          echo "### $apk" >> "$GITHUB_STEP_SUMMARY"
+          echo "SHA-256 \`$(cut -d ' ' -f 1 SHA256SUMS)\`" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Yingmen-0.2.${{ github.run_number }}
+          path: android/dist/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
