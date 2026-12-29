@@ -1,0 +1,1007 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>应门 · 真人调试台</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      --bg: #101718;
+      --panel: #182223;
+      --well: #0c1415;
+      --line: #344546;
+      --ink: #f0f6f5;
+      --muted: #afc1c1;
+      --mint: #9ae7c7;
+      --amber: #f3cd8a;
+      --rose: #ffb3a7;
+      color: var(--ink);
+      background: var(--bg);
+      font: 15px/1.5 system-ui, "Microsoft YaHei", "PingFang SC", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    [hidden] { display: none !important; }
+    h1, h2, h3, p, dl, dd { margin: 0; }
+    svg {
+      width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor;
+      stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round;
+    }
+    .symbols { position: absolute; width: 0; height: 0; }
+
+    .shell { width: min(1280px, calc(100% - 48px)); margin: 0 auto; }
+    .masthead { border-bottom: 1px solid var(--line); background: #131d1e; }
+    .masthead .shell, .brand, .statuses, .panel-head, .line, .button-content, .metrics-head, .metrics-meta, .reading {
+      display: flex; align-items: center;
+    }
+    .masthead .shell { justify-content: space-between; gap: 18px; min-height: 72px; }
+    .brand { gap: 12px; }
+    .brand-mark {
+      width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+      color: var(--mint); background: #214438; border: 1px solid #3f6b5b;
+    }
+    .brand-mark svg { width: 24px; height: 24px; }
+    .brand-name { display: block; color: var(--muted); font-size: .76rem; letter-spacing: .08em; }
+    h1 { font-size: 1.32rem; line-height: 1.25; font-weight: 700; }
+    .statuses { justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      border: 1px solid var(--line); padding: 4px 9px; border-radius: 999px;
+      font-size: .8rem; font-weight: 600; white-space: nowrap; color: var(--muted);
+    }
+    .pill[data-tone="ready"] { color: var(--mint); background: #203a33; border-color: #476b5c; }
+    .pill[data-tone="wait"] { color: var(--amber); background: #382f24; border-color: #67533a; }
+    .pill[data-tone="error"] { color: var(--rose); background: #3b2827; border-color: #764d48; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+    main.shell { padding: 22px 0; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 356px; gap: 18px; align-items: start; }
+    .panel { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); min-width: 0; }
+    .panel-head { justify-content: space-between; gap: 12px; min-height: 54px; padding: 0 16px; }
+    .panel-head h2 { display: flex; align-items: center; gap: 8px; font-size: 1.04rem; font-weight: 700; }
+    .panel-head h2 svg { color: var(--mint); }
+    .viewport {
+      position: relative; isolation: isolate; display: grid; place-items: center;
+      aspect-ratio: 4 / 3; margin: 0 8px; overflow: hidden;
+      border: 1px solid #293b3b; border-radius: 9px; background: var(--well);
+    }
+    body[data-format="avc"] .viewport { aspect-ratio: 16 / 9; }
+    .viewport::before {
+      content: ""; position: absolute; inset: 0; z-index: -1;
+      background-image: radial-gradient(circle, #4670676b 1px, transparent 1px);
+      background-size: 23px 23px;
+      mask-image: radial-gradient(ellipse at center, transparent 23%, #0009 75%);
+    }
+    .empty { text-align: center; padding: 16px; max-width: 365px; }
+    .empty-icon {
+      display: grid; place-items: center; width: 60px; height: 60px; margin: 0 auto 13px;
+      border: 1px solid #43665d; border-radius: 18px; color: var(--mint); background: #1b2d2b;
+    }
+    .empty-icon svg { width: 29px; height: 29px; }
+    .empty h3 { font-size: clamp(1.05rem, 2vw, 1.35rem); font-weight: 700; margin-bottom: 5px; }
+    .empty p { color: var(--muted); font-size: .9rem; }
+    .viewport canvas { width: 100%; height: 100%; display: block; position: absolute; inset: 0; object-fit: contain; background: #080c0d; }
+    .preview-osd {
+      display: flex; justify-content: space-between; gap: 8px; margin: 0 16px 10px;
+      color: var(--muted);
+      font: 650 .78rem/1.25 ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums;
+    }
+    .preview-osd > * { white-space: nowrap; }
+    body:not([data-delivery]) .preview-osd, body[data-delivery] .metrics-block { display: none; }
+    body[data-delivery] .viewport { margin-bottom: 8px; }
+    .metrics-block { padding: 9px 16px 11px; }
+    .metrics-head { justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 7px; }
+    .metrics-head h3 { font-size: .8rem; font-weight: 650; color: var(--mint); }
+    .metrics-meta { gap: 6px 14px; flex-wrap: wrap; }
+    .metrics-meta div { display: flex; align-items: baseline; gap: 6px; }
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .metrics div { border-top: 1px solid var(--line); padding-top: 4px; }
+    .metrics dt, .metrics-meta dt { color: var(--muted); font-size: .78rem; }
+    .metrics dd, .metrics-meta dd { font: 600 .81rem/1.5 ui-monospace, Consolas, monospace; color: var(--ink); }
+    .camera-check {
+      display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px;
+      margin-top: 7px; padding-top: 5px; border-top: 1px solid var(--line);
+      font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums;
+    }
+    .camera-check strong { color: var(--ink); font-weight: 650; }
+    .camera-check [data-tone="error"] { color: var(--rose); }
+
+    .controls > .panel-head { border-bottom: 1px solid var(--line); }
+    .group { padding: 13px 15px; }
+    .group + .group { border-top: 1px solid var(--line); }
+    .line { justify-content: space-between; gap: 8px; margin-bottom: 9px; }
+    .line h3 { font-size: .94rem; }
+    .section-copy, .guide { font-size: .8rem; color: var(--muted); }
+    .section-copy { margin-top: 7px; }
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    button {
+      min-height: 39px; padding: 7px 9px; color: var(--ink); background: #253436;
+      border: 1px solid #526c6c; border-radius: 8px; font: inherit; font-size: .84rem;
+      font-weight: 650; cursor: pointer;
+    }
+    .button-content { justify-content: center; gap: 7px; }
+    button svg { width: 16px; height: 16px; }
+    button:not(:disabled):hover { background: #344649; border-color: #83a09e; }
+    button:focus-visible { outline: 3px solid var(--mint); outline-offset: 3px; }
+    button:disabled { cursor: default; color: #9bacad; background: #222d2e; border-color: #3a4b4b; }
+    .primary:not(:disabled) { background: var(--mint); border-color: var(--mint); color: #142825; }
+    .primary:not(:disabled):hover { background: #bcf5df; border-color: #bcf5df; }
+    .stop:not(:disabled) { color: var(--rose); background: #352827; border-color: #76524e; }
+    .stop:not(:disabled):hover { background: #513734; border-color: var(--rose); }
+    .dialog { width: 100%; margin-top: 8px; }
+    .quote { color: var(--ink); overflow-wrap: anywhere; }
+    .reading { gap: 9px; margin: 10px 0 0; }
+    .reading-label { color: var(--muted); font-size: .78rem; white-space: nowrap; }
+    .meter { position: relative; flex: 1; height: 7px; border-radius: 10px; background: #324241; overflow: hidden; }
+    .meter-fill { position: absolute; inset: 0; background: var(--mint); transform: scaleX(0); transform-origin: left; }
+    .level { min-width: 3.3ch; text-align: right; color: var(--muted); font: .78rem ui-monospace, Consolas, monospace; }
+    .notice { margin-top: 8px; color: var(--amber); font-size: .8rem; overflow-wrap: anywhere; }
+    .notice[data-tone="error"] { color: var(--rose); }
+    .guide { display: flex; align-items: flex-start; gap: 8px; margin-top: 9px; }
+    .guide svg { width: 16px; height: 16px; margin-top: 2px; color: var(--mint); }
+    .guide > span { min-width: 0; }
+    .exit { width: 100%; }
+
+    @media (min-width: 1000px) and (min-height: 720px) {
+      .shell { max-width: calc((100svh - 244px) * 1.3333 + 390px); }
+      body[data-format="avc"] .shell { max-width: calc((100svh - 244px) * 1.7778 + 390px); }
+    }
+    @media (max-width: 900px) {
+      .workspace { grid-template-columns: minmax(0, 1fr) 314px; gap: 13px; }
+      .shell { width: calc(100% - 28px); }
+    }
+    @media (max-width: 715px) {
+      .workspace { grid-template-columns: minmax(0, 1fr); }
+      main.shell { padding-top: 12px; }
+      body[data-delivery] main.shell { padding-block: 12px; }
+      body[data-delivery] .masthead .shell { min-height: 60px; }
+      body[data-delivery] .panel-head { min-height: 46px; padding-inline: 12px; }
+      body[data-delivery] .group { padding: 11px 12px; }
+      .preview-osd { margin: 0 11px 8px; }
+      body[data-delivery] .empty-icon { width: 42px; height: 42px; margin-bottom: 7px; border-radius: 12px; }
+      body[data-delivery] .empty-icon svg { width: 23px; height: 23px; }
+    }
+    @media (max-width: 400px) {
+      body[data-delivery] .shell { width: calc(100% - 20px); }
+      .brand-mark { width: 34px; height: 34px; }
+      body[data-delivery] .brand-mark { flex: none; }
+      .brand { gap: 8px; }
+      .masthead .shell { gap: 8px; }
+      body[data-delivery] .masthead .shell { padding-block: 8px; }
+      .statuses { gap: 4px; }
+      .pill { padding-inline: 7px; }
+    }
+    @media (min-width: 560px) and (max-height: 560px) {
+      body[data-delivery] .shell { width: calc(100% - 24px); }
+      body[data-delivery] .masthead .shell { min-height: 48px; }
+      body[data-delivery] .brand-mark { width: 32px; height: 32px; }
+      body[data-delivery] .workspace { grid-template-columns: minmax(0, 1fr) 166px; gap: 10px; }
+      body[data-delivery] .panel-head { min-height: 38px; padding-inline: 10px; }
+      body[data-delivery] .viewport { max-height: calc(100svh - 111px); }
+      body[data-delivery] .group { padding: 8px 10px; }
+      body[data-delivery] .line { flex-wrap: wrap; margin-bottom: 6px; }
+      body[data-delivery] .actions { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+      body[data-delivery] button { min-height: 33px; padding-block: 4px; }
+    }
+  </style>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <defs>
+      <symbol id="door" viewBox="0 0 24 24"><path d="M5 21h14M7 21V5l10-2v18m-7-8h.01"/></symbol>
+      <symbol id="camera" viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+      <symbol id="panel" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="var(--panel)"/><circle cx="15" cy="17" r="3" fill="var(--panel)"/></symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7Z"/></symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+      <symbol id="speaker" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6m3-8a7 7 0 0 1 0 10"/></symbol>
+      <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></symbol>
+      <symbol id="dialog" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4zM8 10h8m-8 3h5"/></symbol>
+      <symbol id="stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+      <symbol id="power" viewBox="0 0 24 24"><path d="M12 3v9M7 6a8 8 0 1 0 10 0"/></symbol>
+      <symbol id="shield" viewBox="0 0 24 24"><path d="m12 2 8 3v5c0 6-4 10-8 12-4-2-8-6-8-12V5z"/><path d="m9 12 2 2 4-4"/></symbol>
+    </defs>
+  </svg>
+  <header class="masthead">
+    <div class="shell">
+      <div class="brand">
+        <span class="brand-mark"><svg aria-hidden="true"><use href="#door"/></svg></span>
+        <div><span class="brand-name">应门 · 松果 CAM</span><h1 id="page-title">真人调试台</h1></div>
+      </div>
+      <div class="statuses" role="status">
+        <span id="mode" class="pill" hidden></span>
+        <span id="connection" class="pill" data-tone="wait"><span class="dot"></span><span id="connection-text">正在连接</span></span>
+      </div>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="workspace">
+      <section class="panel" aria-labelledby="preview-title">
+        <div class="panel-head">
+          <h2 id="preview-title"><svg aria-hidden="true"><use href="#camera"/></svg>实时预览</h2>
+          <span id="preview-state" class="pill" role="status">等待连接</span>
+        </div>
+        <div class="viewport">
+          <div id="empty" class="empty">
+            <div class="empty-icon"><svg aria-hidden="true"><use href="#camera"/></svg></div>
+            <h3 id="empty-title">等待连接</h3>
+            <p id="empty-text">服务上线后可手动开启相机。</p>
+          </div>
+          <canvas id="frame" role="img" aria-label="调试预览画面" hidden></canvas>
+        </div>
+        <div class="preview-osd">
+          <span>浏览器时间 <time id="preview-clock">—</time></span>
+          <span>页面显示 <span id="preview-fps-overlay">—</span></span>
+        </div>
+        <div class="metrics-block">
+          <div class="metrics-head">
+            <h3 id="metrics-title">预览统计</h3>
+            <dl class="metrics-meta">
+              <div id="video-config" hidden><dt>H.264 配置</dt><dd id="video-settings">—</dd></div>
+              <div><dt>图像尺寸</dt><dd id="dimensions">—</dd></div>
+              <div><dt>最近心跳</dt><dd id="heartbeat-time">—</dd></div>
+            </dl>
+          </div>
+          <dl class="metrics" aria-labelledby="metrics-title">
+            <div><dt>相机采集</dt><dd id="capture-fps">— fps</dd></div>
+            <div><dt>板端发布</dt><dd id="preview-fps">— fps</dd></div>
+            <div><dt>页面显示</dt><dd id="fps">— fps</dd></div>
+            <div><dt id="encoding-label">JPEG 平均编码</dt><dd id="encoding-ms">— ms</dd></div>
+          </dl>
+          <div id="camera-check" class="camera-check" hidden>
+            <strong id="camera-check-title">实机核验</strong>
+            <span id="isp-check">相机设定待核验 · ISP 固定模式待核验</span>
+            <span id="interval-check">采集间隔待核验</span>
+            <span id="camera-failure" data-tone="error" hidden></span>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel controls" aria-labelledby="controls-title">
+        <div class="panel-head">
+          <h2 id="controls-title"><svg aria-hidden="true"><use href="#panel"/></svg>设备控制</h2>
+        </div>
+        <section class="group" aria-labelledby="capture-title">
+          <div class="line"><h3 id="capture-title">采集控制</h3></div>
+          <div class="actions">
+            <button class="primary" type="button" data-action="start" disabled><span class="button-content"><svg aria-hidden="true"><use href="#play"/></svg><span id="start-label">开启预览</span></span></button>
+            <button class="stop" type="button" data-action="pause" disabled><span class="button-content"><svg aria-hidden="true"><use href="#pause"/></svg>暂停全部</span></button>
+          </div>
+          <p class="section-copy" id="capture-guide">暂停全部会停止相机和当前音频任务。</p>
+        </section>
+        <section class="group" id="delivery-panel" aria-labelledby="delivery-title" hidden>
+          <div class="line"><h3 id="delivery-title">快递接待</h3><span id="delivery-state" class="pill" role="status">未开始</span></div>
+          <div class="actions">
+            <button class="primary" type="button" data-action="reception" disabled><span class="button-content"><svg aria-hidden="true"><use href="#play"/></svg>开始接待</span></button>
+            <button class="stop" type="button" data-action="stop_reception" disabled><span class="button-content"><svg aria-hidden="true"><use href="#stop"/></svg>停止接待</span></button>
+          </div>
+          <p id="delivery-error" class="notice" data-tone="error" role="status" hidden></p>
+        </section>
+        <section class="group" id="audio-panel" aria-labelledby="audio-title">
+          <div class="line"><h3 id="audio-title">音频测试</h3><span id="audio-state" class="pill" role="status">等待连接</span></div>
+          <p id="audio-unavailable" class="section-copy" hidden>合成色条模式仅提供画面测试。</p>
+          <div id="audio-controls">
+            <div class="actions">
+              <button type="button" data-action="speaker" disabled><span class="button-content"><svg aria-hidden="true"><use href="#speaker"/></svg>扬声器</span></button>
+              <button type="button" data-action="mic" disabled><span class="button-content"><svg aria-hidden="true"><use href="#mic"/></svg>麦克风</span></button>
+            </div>
+            <p id="audio-guide" class="section-copy">扬声器播放<span id="speaker-text" class="quote">一句提示</span>。麦克风短时测量本地电平。</p>
+            <p id="sim-audio-guide" class="section-copy" hidden>扬声器和麦克风使用模拟状态及电平。</p>
+            <div class="reading">
+              <span class="reading-label" id="meter-label">麦克风电平</span>
+              <div id="meter" class="meter" role="meter" aria-labelledby="meter-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="未采样"><span id="meter-fill" class="meter-fill"></span></div>
+              <span id="level" class="level" aria-hidden="true">—</span>
+            </div>
+            <button type="button" class="dialog" data-action="dialog" aria-describedby="dialog-guide" disabled><span class="button-content"><svg aria-hidden="true"><use href="#dialog"/></svg>开始单轮对话</span></button>
+            <p id="dialog-guide" class="section-copy">听完提示再说<span class="quote" id="expected-reply">「松果应门」</span>。点击开始后，短句会发送给比赛语音识别模型。</p>
+            <p id="sim-dialog-guide" class="section-copy" hidden>模拟播报、收音和识别。可切换到硬件模式验证实际对话。</p>
+            <p id="dialog-result" class="notice" role="status" hidden></p>
+            <button type="button" class="dialog stop" data-action="stop" disabled><span class="button-content"><svg aria-hidden="true"><use href="#stop"/></svg>停止音频</span></button>
+          </div>
+        </section>
+        <section class="group" aria-label="结束调试">
+          <button type="button" class="exit" data-action="quit" disabled><span class="button-content"><svg aria-hidden="true"><use href="#power"/></svg>关闭调试服务</span></button>
+          <p class="guide" id="privacy-guide" hidden><svg aria-hidden="true"><use href="#shield"/></svg><span>画面仅在调试页预览，不上传、不发飞书。</span></p>
+          <p id="notice" class="notice" role="status" hidden></p>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const deliveryPage = location.port === '18764';
+    const buttons = Object.fromEntries(Array.from(document.querySelectorAll('[data-action]'),
+      (button) => [button.dataset.action, button]));
+    const frame = byId('frame');
+    const paint = frame.getContext('2d', { alpha: false });
+    const clock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+    const cameraStates = new Set(['paused', 'starting', 'live', 'stopping', 'error']);
+    const audioStates = new Set(['idle', 'speaker', 'mic', 'dialog', 'stopping']);
+    const modes = new Set(['hardware', 'simulate']);
+    const hasAvcDecoder = typeof VideoDecoder === 'function' && typeof EncodedVideoChunk === 'function';
+    const decoderPreferences = ['prefer-hardware', 'no-preference', 'prefer-software'];
+    const maxAccessUnitBytes = 4 * 1024 * 1024;
+    const connectionStates = {
+      connecting: ['正在连接', 'wait'], online: ['服务在线', 'ready'],
+      offline: ['服务已断开', 'error'], closing: ['正在关闭服务', 'wait'], closed: ['服务已断开', '']
+    };
+    const cameraCopy = {
+      paused: ['预览未开启', '点击「开启预览」查看相机画面。', ''],
+      starting: ['相机正在启动', '正在等待设备打开相机。', 'wait'],
+      stopping: ['正在停止采集', '画面已清除，正在等待设备停止。', 'wait'],
+      error: ['相机启动或采集失败', '请查看设备状态，再尝试重新开启预览。', 'error'],
+      awaiting: ['等待首帧', '相机已启动，正在等待第一张可显示的图像。', 'wait'],
+      interrupted: ['画面中断', '未收到可显示的新图像，正在重试。', 'error'],
+      unsupported: ['浏览器无法解码 H.264', '请使用支持 H.264 WebCodecs 的浏览器打开调试页，或以 JPEG 模式启动服务。', 'error'],
+      decodeError: ['H.264 解码失败', '可暂停全部后重新开启，或以 JPEG 模式启动服务。', 'error'],
+      blocked: ['画面已清除', '暂停状态待确认，可再次点击「暂停全部」。', 'wait'],
+      offline: ['服务连接中断', '画面已清除，正在重新连接调试服务。', 'error'],
+      closed: ['调试服务已断开', '重新启动调试服务后可继续。', ''],
+      closing: ['正在关闭调试服务', '画面已清除。', 'wait'],
+      connecting: ['等待连接', '服务上线后可手动开启相机。', 'wait']
+    };
+    const cameraErrorStages = {
+      worker: '预览进程',
+      'initializing or running encoder': '编码器初始化或运行',
+      'capturing a frame': '相机采集',
+      'preparing synthetic input': '合成输入准备',
+      'normalizing H.264': 'H.264 输出处理',
+      'locking camera frame rate': 'ISP 固定模式设置或确认',
+      'verifying camera read cadence': '实际采集节奏核验'
+    };
+    const audioCopy = { idle: '空闲', speaker: '正在播放', mic: '正在测量电平', stopping: '正在停止' };
+    const phaseCopy = { playing: '正在播报提示', listening: '请现在说话', recognizing: '正在识别', stopping: '正在停止' };
+    const simulatedAudioCopy = { ...audioCopy, speaker: '模拟播放', mic: '模拟电平' };
+    const simulatedPhaseCopy = { playing: '模拟播报', listening: '模拟收音', recognizing: '模拟识别', stopping: '正在停止' };
+    const results = {
+      match: '单轮对话完成，识别结果与提示短句一致。',
+      no_match: '识别结果与提示短句不一致，可重新测试。',
+      no_speech: '未收到可识别的语音，可重新测试。',
+      error: '单轮对话失败，请检查服务状态后重试。'
+    };
+    const deliveryEnds = {
+      pickup_alert: '取件异常', pickup_invalid: '取件授权失效',
+      completed: '接待已结束', time_limit: '时限已到', heartbeat_lost: '心跳中断',
+      paused: '已暂停', shutdown: '调试服务已关闭', session_ended: '会话已结束',
+      stopped: '已停止接待', session_error: '接待出错', stream_error: '画面采集失败',
+      rule_changed: '任务已变更'
+    };
+    const deliveryAvailability = {
+      pickup_unavailable: '取件授权失效', cancelled: '任务已撤销', expired: '任务已过期', unavailable: '任务暂不可用'
+    };
+    let status = null;
+    let connection = 'connecting';
+    let pending = '';
+    let commandRevision = 0;
+    let actionError = '';
+    let previewBlocked = false;
+    let autoPreviewAttempted = false;
+    let frameProblem = false;
+    let lastFrameId = 0;
+    let frameTimes = [];
+    let displayFps = null;
+    let sessionStats = {};
+    let lastHardwareStats = null;
+    let lastCameraCheck = null;
+    let frameRequest = null;
+    let avcStream = null;
+    let avcIssue = '';
+    let decoderPreference = 0;
+    let frameTimer = null;
+    let freshnessTimer = null;
+    let closeAcknowledged = false;
+
+    function setText(id, value) {
+      const node = byId(id);
+      if (node.textContent !== value) node.textContent = value;
+    }
+
+    function tone(id, value) {
+      const node = byId(id);
+      if (node.dataset.tone !== value) node.dataset.tone = value;
+    }
+
+    function cameraActive(value) {
+      return value?.camera === 'starting' || value?.camera === 'live';
+    }
+
+    function isAvc(value = status) {
+      return value?.preview_format === 'avc';
+    }
+
+    function usesSyntheticVideo(value = status) {
+      return value?.video_source === 'synthetic' || value?.mode === 'simulate';
+    }
+
+    function allowsFrames() {
+      return connection === 'online' && cameraActive(status) && !previewBlocked;
+    }
+
+    function renderPreviewClock() {
+      if (document.body.hasAttribute('data-delivery')) {
+        setText('preview-clock', clock.format(new Date()));
+      }
+    }
+
+    function renderMetrics() {
+      if (document.body.hasAttribute('data-delivery')) {
+        const fps = !frame.hidden && allowsFrames() ? displayFps : null;
+        setText('preview-fps-overlay', fps === null ? '—' : `${Math.round(fps)} fps`);
+        return;
+      }
+      const active = allowsFrames();
+      const current = {
+        'capture-fps': status?.capture_fps,
+        'preview-fps': status?.preview_fps,
+        'fps': displayFps,
+        'encoding-ms': isAvc() ? status?.encode_ms : status?.jpeg_ms
+      };
+      if (active && !usesSyntheticVideo()) {
+        for (const [key, value] of Object.entries(current)) {
+          if (Number.isFinite(value)) sessionStats[key] = value;
+        }
+        if (Object.keys(sessionStats).length) lastHardwareStats = { avc: isAvc(), values: sessionStats };
+      }
+      const history = !active && status && !usesSyntheticVideo() ? lastHardwareStats : null;
+      setText('metrics-title', history ? '上次实机预览' : active && usesSyntheticVideo() ? '合成预览统计' : '预览统计');
+      setText('encoding-label', (history?.avc ?? isAvc()) ? 'H.264 平均编码' : 'JPEG 平均编码');
+      for (const key of Object.keys(current)) {
+        const value = active ? current[key] : history?.values[key];
+        const unit = key === 'encoding-ms' ? 'ms' : 'fps';
+        setText(key, Number.isFinite(value) ? `${value.toFixed(1)} ${unit}` : `— ${unit}`);
+      }
+    }
+
+    function renderCameraCheck() {
+      const enabled = isAvc() && !usesSyntheticVideo();
+      byId('camera-check').hidden = !enabled;
+      if (!enabled) return;
+      const { device_fps, isp_fps_locked, capture_interval_max_ms, capture_intervals_over_50ms,
+        camera_error, camera_error_stage } = status;
+      const sample = { device_fps, isp_fps_locked, capture_interval_max_ms, capture_intervals_over_50ms,
+        camera_error, camera_error_stage };
+      if (connection === 'online' && Object.values(sample).some((value) => value !== null && value !== undefined)) {
+        lastCameraCheck = sample;
+      }
+      const current = allowsFrames() || (connection === 'online' && status.camera === 'error');
+      const history = !current && lastCameraCheck;
+      const data = history || sample;
+      setText('camera-check-title', history ? '上次实机核验' : '实机核验');
+
+      const fps = Number.isFinite(data.device_fps) ? `${data.device_fps.toFixed(1)} fps` : '待核验';
+      const locked = data.isp_fps_locked;
+      const lockText = locked === true ? '已确认' : locked === false ? '确认失败' : '待核验';
+      setText('isp-check', `相机设定 ${fps} · ISP 固定模式${lockText}`);
+      tone('isp-check', locked === false ? 'error' : '');
+
+      const maximum = data.capture_interval_max_ms;
+      const late = data.capture_intervals_over_50ms;
+      const maxText = Number.isFinite(maximum) ? `最长采集间隔 ${maximum.toFixed(1)} ms` : '采集间隔待核验';
+      setText('interval-check', Number.isInteger(late) ? `${maxText} · 超 50 ms ${late} 次` : maxText);
+      const stage = data.camera_error_stage;
+      const failure = Object.hasOwn(cameraErrorStages, stage) ? `${cameraErrorStages[stage]}失败` : data.camera_error;
+      setText('camera-failure', failure || '');
+      byId('camera-failure').hidden = !failure;
+    }
+
+    function updatePreview() {
+      let view = connection;
+      if (pending === 'quit') view = 'closing';
+      else if (connection === 'online') {
+        if (pending === 'pause') view = 'stopping';
+        else if (previewBlocked && cameraActive(status)) view = 'blocked';
+        else if (isAvc() && !hasAvcDecoder && status.camera !== 'error') view = 'unsupported';
+        else if (cameraActive(status) && avcIssue) view = avcIssue;
+        else if (cameraActive(status) && !frame.hidden) view = 'live';
+        else view = status.camera;
+        if (view === 'live' && frame.hidden) view = frameProblem ? 'interrupted' : 'awaiting';
+      }
+      byId('empty').hidden = view === 'live';
+      if (view === 'live') {
+        setText('preview-state', usesSyntheticVideo() ? (isAvc() ? '合成色条' : '模拟画面') : '实时传输');
+        tone('preview-state', usesSyntheticVideo() ? 'wait' : 'ready');
+      } else {
+        const [title, detail, stateTone] = cameraCopy[view];
+        const deliveryDetail = (deliveryPage || status?.delivery) && {
+          unsupported: '请使用支持 H.264 WebCodecs 的浏览器打开调试页。',
+          decodeError: '可暂停全部后重新开启预览。',
+          connecting: '正在等待调试服务开启预览。'
+        }[view];
+        setText('preview-state', title);
+        tone('preview-state', stateTone);
+        setText('empty-title', title);
+        setText('empty-text', (view === 'error' && status.camera_error) || deliveryDetail || detail);
+      }
+    }
+
+    function renderDelivery(delivery) {
+      const deliveryMode = deliveryPage || !!delivery;
+      document.body.toggleAttribute('data-delivery', deliveryMode);
+      byId('delivery-panel').hidden = !deliveryMode;
+      byId('audio-panel').hidden = deliveryMode;
+      byId('privacy-guide').hidden = deliveryMode;
+      byId('capture-guide').hidden = deliveryMode;
+      if (!deliveryMode) return;
+      setText('page-title', '快递接待');
+      renderPreviewClock();
+      if (!delivery) return;
+      const canCommand = connection === 'online' && !pending;
+      const running = delivery.state === 'running';
+      const releasing = delivery.state === 'stopping' || pending === 'stop_reception';
+      const taskReady = !!delivery.rule && !(delivery.kind === 'pickup' && delivery.pickup_used);
+      buttons.reception.disabled = !canCommand || !cameraActive(status) || delivery.state !== 'idle' || !taskReady || delivery.push_busy;
+      buttons.stop_reception.disabled = !canCommand || (!running && !delivery.push_busy);
+      const starting = pending === 'reception';
+      const state = releasing ? '正在停止' : starting ? '正在开启' : running ? '接待中'
+        : deliveryEnds[delivery.end] || (taskReady ? '可开始' : deliveryAvailability[delivery.rule_status] || '等待任务');
+      const failed = delivery.end?.endsWith('_error') || ['pickup_alert', 'pickup_invalid'].includes(delivery.end);
+      setText('delivery-state', state);
+      tone('delivery-state', failed ? 'error' : running ? 'ready' : starting || releasing ? 'wait' : '');
+      const errors = delivery.errors || {};
+      const issues = [];
+      if (errors.model?.startsWith('report_unit_')) issues.push('已忽略无法关联近期画面的模型报告。');
+      else if (errors.model) issues.push('MiniCPM-o 5.5 连接异常，请检查板端 MAP 配置和网络。');
+      if (errors.camera) issues.push('模型抽帧异常。');
+      if (errors.microphone === 'pickup_vad_unavailable') issues.push('语音检测不可用，取件授权已关闭。');
+      else if (errors.microphone) issues.push('麦克风收音异常。');
+      if (errors.pickup) issues.push('取件核验或播报中止，请检查现场并重新下发任务。');
+      if (errors.speaker === 'playback_before_arrival') issues.push('已略过确认来访前的语音。');
+      else if (errors.speaker?.startsWith('playback_unit_')) issues.push('已略过过期或无法关联画面的语音。');
+      else if (errors.speaker) issues.push('扬声器播放异常。');
+      if (errors.echo === 'audio_gap') issues.push('麦克风曾断帧，语音可能不完整。');
+      else if (errors.echo) issues.push('回声处理不可用。');
+      if (errors.echo_recovery) issues.push('回声处理恢复时出现异常。');
+      if (errors.session || (!issues.length && delivery.end === 'session_error')) issues.push('接待会话运行异常。');
+      setText('delivery-error', issues.join(' '));
+      byId('delivery-error').hidden = !issues.length;
+    }
+
+    function render() {
+      const [text, stateTone] = connectionStates[connection];
+      const simulated = status?.mode === 'simulate';
+      const audioAvailable = status?.audio_available !== false;
+      const avc = isAvc();
+      document.body.dataset.format = avc ? 'avc' : 'jpeg';
+      setText('connection-text', text);
+      tone('connection', stateTone);
+      byId('mode').hidden = !status;
+      if (status) {
+        setText('mode', !audioAvailable && !status.delivery ? '合成色条模式' : simulated ? '模拟模式' : '硬件模式');
+        tone('mode', usesSyntheticVideo() ? 'wait' : '');
+        setText('expected-reply', `「${status.expected_reply || '松果应门'}」`);
+        setText('speaker-text', status.speaker_text ? `「${status.speaker_text.replace(/。$/, '')}」` : '一句提示');
+      }
+      byId('video-config').hidden = !avc;
+      if (avc) {
+        const { video_width: width, video_height: height, video_fps: fps, video_bitrate: bitrate } = status;
+        const rate = Number.isFinite(bitrate) ? `${bitrate / 1e6} Mbps CBR` : '— Mbps';
+        setText('video-settings', `${width} × ${height} · ${fps} fps · ${rate}`);
+      }
+
+      const online = connection === 'online';
+      const audio = online ? status.audio : null;
+      const canCommand = online && !pending;
+      const canAudio = canCommand && audioAvailable;
+      buttons.start.disabled = !canCommand || (avc && !hasAvcDecoder) || !['paused', 'error'].includes(status?.camera);
+      buttons.pause.disabled = !canCommand;
+      buttons.speaker.disabled = !canAudio || audio !== 'idle';
+      buttons.mic.disabled = !canAudio || audio !== 'idle';
+      buttons.dialog.disabled = !canAudio || audio !== 'idle';
+      buttons.stop.disabled = !canAudio || !audio || ['idle', 'stopping'].includes(audio);
+      buttons.quit.disabled = !canCommand;
+      byId('audio-unavailable').hidden = audioAvailable;
+      byId('audio-controls').hidden = !audioAvailable;
+      byId('audio-guide').hidden = simulated;
+      byId('sim-audio-guide').hidden = !simulated;
+      byId('dialog-guide').hidden = simulated;
+      byId('sim-dialog-guide').hidden = !simulated;
+      buttons.dialog.setAttribute('aria-describedby', simulated ? 'sim-dialog-guide' : 'dialog-guide');
+
+      const phaseLabels = simulated ? simulatedPhaseCopy : phaseCopy;
+      const audioLabels = simulated ? simulatedAudioCopy : audioCopy;
+      const audioText = audio === 'dialog' ? phaseLabels[status.phase] || '正在准备对话' : audioLabels[audio];
+      setText('audio-state', !audioAvailable ? '音频已禁用' : audioText || (connection === 'connecting' ? '等待连接' : '状态不可用'));
+      tone('audio-state', !audio || audio === 'idle' ? '' : 'wait');
+      const sampled = audio === 'mic' && Number.isFinite(status.mic_level);
+      const level = sampled ? Math.round(Math.max(0, Math.min(status.mic_level, 1)) * 100) : 0;
+      byId('meter').setAttribute('aria-valuenow', level);
+      byId('meter').setAttribute('aria-valuetext', sampled ? `${level}%` : '未采样');
+      byId('meter-fill').style.transform = `scaleX(${level / 100})`;
+      setText('level', sampled ? `${level}%` : '—');
+
+      const result = online && audio !== 'dialog' ? results[status.dialog_result] || '' : '';
+      setText('dialog-result', simulated && result ? `模拟结果 · ${result}` : result);
+      tone('dialog-result', status?.dialog_result === 'error' ? 'error' : '');
+      byId('dialog-result').hidden = !result;
+      const notice = actionError || (online ? status.warning : '');
+      setText('notice', notice || '');
+      tone('notice', actionError ? 'error' : '');
+      byId('notice').hidden = !notice;
+      renderDelivery(status?.delivery);
+      updatePreview();
+      renderMetrics();
+      renderCameraCheck();
+    }
+
+    function clearFrame() {
+      clearTimeout(freshnessTimer);
+      if (!frame.hidden) paint.clearRect(0, 0, frame.width, frame.height);
+      frame.hidden = true;
+      frameTimes = [];
+      displayFps = null;
+      setText('dimensions', '—');
+    }
+
+    function markFrameProblem() {
+      clearFrame();
+      frameProblem = true;
+      updatePreview();
+      renderMetrics();
+    }
+
+    function drawPreview(image, width, height) {
+      if (frame.width !== width || frame.height !== height) {
+        frame.width = width;
+        frame.height = height;
+      }
+      paint.drawImage(image, 0, 0);
+      frameProblem = false;
+      frame.hidden = false;
+      const now = performance.now();
+      frameTimes = frameTimes.filter((timestamp) => now - timestamp <= 1250);
+      frameTimes.push(now);
+      const span = now - frameTimes[0];
+      displayFps = span > 0 ? 1000 * (frameTimes.length - 1) / span : null;
+      setText('dimensions', `${width} × ${height}`);
+      clearTimeout(freshnessTimer);
+      freshnessTimer = setTimeout(markFrameProblem, 1100);
+      updatePreview();
+      renderMetrics();
+    }
+
+    function scheduleFrame(delay) {
+      if (!allowsFrames() || frameRequest || avcStream || frameTimer !== null) return;
+      if (isAvc() && (!hasAvcDecoder || avcIssue)) return;
+      frameTimer = setTimeout(() => {
+        frameTimer = null;
+        if (isAvc()) fetchAvc();
+        else fetchFrame();
+      }, delay);
+    }
+
+    function syncFrames() {
+      if (allowsFrames()) {
+        if (isAvc()) frameRequest?.abort();
+        else if (avcStream) stopAvc(avcStream);
+        scheduleFrame(0);
+        return;
+      }
+      clearTimeout(frameTimer);
+      frameTimer = null;
+      frameRequest?.abort();
+      if (avcStream) stopAvc(avcStream);
+      frameProblem = false;
+      lastFrameId = 0;
+      clearFrame();
+    }
+
+    async function fetchFrame() {
+      if (!allowsFrames()) return;
+      const started = performance.now();
+      const request = new AbortController();
+      frameRequest = request;
+      const timeout = setTimeout(() => request.abort('timeout'), 1200);
+      let url;
+      let delay = 0;
+      try {
+        const response = await fetch(`/frame.jpg?after=${lastFrameId}`, { cache: 'no-store', signal: request.signal });
+        if (request.signal.aborted || !allowsFrames() || isAvc()) return;
+        if (response.status === 204) {
+          delay = Math.max(0, 100 - (performance.now() - started));
+          return;
+        }
+        const id = Number(response.headers.get('X-Frame-Id'));
+        if (response.status !== 200 || !Number.isSafeInteger(id) || id <= lastFrameId || !response.headers.get('Content-Type')?.startsWith('image/jpeg')) {
+          await response.body?.cancel();
+          throw new Error('frame unavailable');
+        }
+        url = URL.createObjectURL(await response.blob());
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        if (request.signal.aborted || !allowsFrames() || isAvc()) return;
+        drawPreview(image, image.naturalWidth, image.naturalHeight);
+        lastFrameId = id;
+      } catch {
+        delay = 400;
+        if (allowsFrames() && (!request.signal.aborted || request.signal.reason === 'timeout')) markFrameProblem();
+      } finally {
+        if (url) URL.revokeObjectURL(url);
+        clearTimeout(timeout);
+        frameRequest = null;
+        scheduleFrame(delay);
+      }
+    }
+
+    function avcIsCurrent(stream) {
+      return avcStream === stream && !stream.request.signal.aborted && allowsFrames() && isAvc();
+    }
+
+    function resetAvcDecoder(stream) {
+      const decoder = stream.decoder;
+      stream.decoder = null;
+      if (decoder && decoder.state !== 'closed') decoder.close();
+      if (stream.animation !== null) cancelAnimationFrame(stream.animation);
+      stream.animation = null;
+      stream.picture?.close();
+      stream.picture = null;
+    }
+
+    function stopAvc(stream) {
+      clearTimeout(stream.watchdog);
+      stream.request.abort();
+      resetAvcDecoder(stream);
+    }
+
+    function codecFromSps(payload) {
+      for (let i = 0; i + 6 < payload.length; i += 1) {
+        if (payload[i] || payload[i + 1] || payload[i + 2] !== 1 || (payload[i + 3] & 31) !== 7) continue;
+        const profile = Array.from(payload.subarray(i + 4, i + 7), (byte) => byte.toString(16).padStart(2, '0')).join('');
+        return `avc1.${profile.toUpperCase()}`;
+      }
+      return null;
+    }
+
+    function queuePicture(stream, decoder, picture) {
+      if (!avcIsCurrent(stream) || stream.decoder !== decoder) {
+        picture.close();
+        return;
+      }
+      stream.picture?.close();
+      stream.picture = picture;
+      if (stream.animation !== null) return;
+      stream.animation = requestAnimationFrame(() => {
+        stream.animation = null;
+        const next = stream.picture;
+        stream.picture = null;
+        if (!next) return;
+        try {
+          if (avcIsCurrent(stream) && stream.decoder === decoder) drawPreview(next, next.displayWidth, next.displayHeight);
+        } catch {
+          if (avcIsCurrent(stream)) markFrameProblem();
+        } finally {
+          next.close();
+        }
+      });
+    }
+
+    function recoverAvcDecoder(stream) {
+      if (!avcIsCurrent(stream)) return;
+      decoderPreference += 1;
+      if (decoderPreference >= decoderPreferences.length) avcIssue = 'decodeError';
+      markFrameProblem();
+      stopAvc(stream);
+    }
+
+    async function openAvcDecoder(stream, codec) {
+      for (; decoderPreference < decoderPreferences.length && avcIsCurrent(stream); decoderPreference += 1) {
+        let decoder;
+        try {
+          const config = { codec, optimizeForLatency: true, hardwareAcceleration: decoderPreferences[decoderPreference] };
+          const support = await VideoDecoder.isConfigSupported(config);
+          if (!avcIsCurrent(stream)) return false;
+          if (!support.supported) continue;
+          decoder = new VideoDecoder({
+            output: (picture) => queuePicture(stream, decoder, picture),
+            error: () => {
+              if (stream.decoder === decoder) recoverAvcDecoder(stream);
+            }
+          });
+          decoder.configure(config);
+          stream.decoder = decoder;
+          return true;
+        } catch {
+          if (decoder && decoder.state !== 'closed') decoder.close();
+          if (!avcIsCurrent(stream)) return false;
+        }
+      }
+      if (avcIsCurrent(stream)) {
+        avcIssue = 'unsupported';
+        markFrameProblem();
+        stopAvc(stream);
+      }
+      return false;
+    }
+
+    async function submitAccessUnit(stream, payload, timestamp, flags) {
+      const key = Boolean(flags & 1);
+      if ((flags & 2) || stream.decoder?.decodeQueueSize >= 6) {
+        resetAvcDecoder(stream);
+        clearFrame();
+        updatePreview();
+        renderMetrics();
+      }
+      if (!stream.decoder) {
+        if (!key) return;
+        const codec = codecFromSps(payload);
+        if (!codec) {
+          markFrameProblem();
+          return;
+        }
+        if (!await openAvcDecoder(stream, codec)) return;
+      }
+      if (!avcIsCurrent(stream)) return;
+      try {
+        stream.decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp, data: payload }));
+      } catch {
+        recoverAvcDecoder(stream);
+      }
+    }
+
+    async function readAvc(stream, reader) {
+      const header = new Uint8Array(16);
+      const view = new DataView(header.buffer);
+      let headerBytes = 0;
+      let payload = null;
+      let payloadBytes = 0;
+      while (avcIsCurrent(stream)) {
+        const { value, done } = await reader.read();
+        if (done) return;
+        armAvcTimeout(stream);
+        let offset = 0;
+        while (offset < value.length && avcIsCurrent(stream)) {
+          if (!payload) {
+            const length = Math.min(header.length - headerBytes, value.length - offset);
+            header.set(value.subarray(offset, offset + length), headerBytes);
+            headerBytes += length;
+            offset += length;
+            if (headerBytes < header.length) break;
+            const size = view.getUint32(0);
+            if (!size || size > maxAccessUnitBytes || (header[12] & ~3) || header[13] || header[14] || header[15]) {
+              throw new Error('invalid AVC packet');
+            }
+            payload = new Uint8Array(size);
+          }
+          const length = Math.min(payload.length - payloadBytes, value.length - offset);
+          payload.set(value.subarray(offset, offset + length), payloadBytes);
+          payloadBytes += length;
+          offset += length;
+          if (payloadBytes < payload.length) continue;
+          const timestamp = Number(view.getBigUint64(4));
+          if (!Number.isSafeInteger(timestamp)) throw new Error('invalid AVC timestamp');
+          await submitAccessUnit(stream, payload, timestamp, header[12]);
+          payload = null;
+          payloadBytes = 0;
+          headerBytes = 0;
+        }
+      }
+    }
+
+    function armAvcTimeout(stream) {
+      clearTimeout(stream.watchdog);
+      stream.watchdog = setTimeout(() => {
+        if (!avcIsCurrent(stream)) return;
+        markFrameProblem();
+        stopAvc(stream);
+      }, 4000);
+    }
+
+    async function fetchAvc() {
+      if (!allowsFrames() || !isAvc() || !hasAvcDecoder || avcIssue) return;
+      const stream = { request: new AbortController(), decoder: null, picture: null, animation: null, watchdog: null };
+      avcStream = stream;
+      armAvcTimeout(stream);
+      let reader;
+      try {
+        const response = await fetch('/stream.avc', { cache: 'no-store', signal: stream.request.signal });
+        if (!response.ok || !response.body || !response.headers.get('Content-Type')?.startsWith('application/x-yingmen-avc')) {
+          throw new Error('AVC stream unavailable');
+        }
+        reader = response.body.getReader();
+        await readAvc(stream, reader);
+        if (avcIsCurrent(stream)) markFrameProblem();
+      } catch {
+        if (avcIsCurrent(stream)) markFrameProblem();
+      } finally {
+        stopAvc(stream);
+        reader?.releaseLock();
+        avcStream = null;
+        scheduleFrame(450);
+      }
+    }
+
+    function applyStatus(value) {
+      if (!value || !modes.has(value.mode) || !cameraStates.has(value.camera) || !audioStates.has(value.audio)
+          || (deliveryPage && !value.delivery)) {
+        throw new Error('invalid status');
+      }
+      const newPreview = !cameraActive(status) || status.mode !== value.mode
+        || isAvc(status) !== isAvc(value) || value.frame_id < status.frame_id;
+      if (cameraActive(value) && newPreview) {
+        sessionStats = {};
+        lastFrameId = 0;
+        avcIssue = '';
+        decoderPreference = 0;
+        frameProblem = false;
+        frameRequest?.abort();
+        if (avcStream) stopAvc(avcStream);
+        clearFrame();
+      }
+      status = value;
+      if (value.closing) closeAcknowledged = true;
+      connection = value.closing ? 'closing' : 'online';
+      if (value.camera === 'paused' || value.camera === 'error') previewBlocked = false;
+      syncFrames();
+      render();
+    }
+
+    async function heartbeat() {
+      const revision = commandRevision;
+      const started = performance.now();
+      try {
+        const response = await fetch('/api/status', { cache: 'no-store', signal: AbortSignal.timeout(1800) });
+        if (!response.ok) throw new Error('status unavailable');
+        const value = await response.json();
+        if (revision === commandRevision && !pending) {
+          applyStatus(value);
+          if (!value.closing) closeAcknowledged = false;
+          setText('heartbeat-time', clock.format(new Date()));
+          if (value.delivery && !value.closing && !autoPreviewAttempted && value.camera !== 'stopping') {
+            autoPreviewAttempted = true;
+            if (value.camera === 'paused') command('start');
+          }
+        }
+      } catch {
+        if (revision === commandRevision) {
+          connection = closeAcknowledged ? 'closed' : 'offline';
+          syncFrames();
+          render();
+        }
+      } finally {
+        const interval = connection === 'online' && status?.delivery && cameraActive(status) ? 500 : 1000;
+        setTimeout(heartbeat, Math.max(0, interval - (performance.now() - started)));
+      }
+    }
+
+    async function command(action) {
+      if (connection !== 'online' || pending || buttons[action].disabled) return;
+      commandRevision += 1;
+      pending = action;
+      actionError = '';
+      if (action === 'pause' || action === 'quit') {
+        autoPreviewAttempted = true;
+        previewBlocked = true;
+      }
+      syncFrames();
+      render();
+      try {
+        const response = await fetch(`/api/${action}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Yingmen': '1' },
+          body: '{}', cache: 'no-store', signal: AbortSignal.timeout(3000)
+        });
+        const reply = await response.json();
+        if (response.ok) applyStatus(reply);
+        else actionError = typeof reply.error === 'string' ? reply.error : '操作失败，请查看当前设备状态。';
+      } catch {
+        actionError = '操作结果待确认，请查看设备状态后重试。';
+      } finally {
+        commandRevision += 1;
+        pending = '';
+        syncFrames();
+        render();
+      }
+    }
+
+    for (const [action, button] of Object.entries(buttons)) {
+      button.addEventListener('click', () => command(action));
+    }
+    if (deliveryPage) render();
+    else byId('privacy-guide').hidden = false;
+    setInterval(renderPreviewClock, 1000);
+    heartbeat();
+  </script>
+</body>
+</html>
